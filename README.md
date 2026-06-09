@@ -34,7 +34,14 @@ Copy `skills/companyenrich/` into your skills directory:
 
 ### Option C — Claude desktop / web app (chat)
 
-Zip the `skills/companyenrich/` folder (or download a release archive), then in the Claude app go to **Customize → Skills → + → Upload a skill** and upload the zip.
+Download [`companyenrich-skill.zip`](https://github.com/CompanyEnrich/skill/releases/latest/download/companyenrich-skill.zip) from the latest release, then in the Claude app go to **Customize → Skills → + → Upload a skill** and upload it.
+
+### Releases
+
+Prebuilt archives for every version are on the [Releases page](https://github.com/CompanyEnrich/skill/releases):
+
+- [`companyenrich-skill.zip`](https://github.com/CompanyEnrich/skill/releases/latest/download/companyenrich-skill.zip) — the bare skill, for Claude app uploads or manual installs in any Agent Skills-compatible tool
+- [`companyenrich.plugin`](https://github.com/CompanyEnrich/skill/releases/latest/download/companyenrich.plugin) — the full plugin bundle (manifest + skill), for Claude plugin installs
 
 ## Use with Codex and other agents
 
