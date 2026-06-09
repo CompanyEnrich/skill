@@ -85,3 +85,7 @@ skills/companyenrich/
 ## Support
 
 API reference: https://api.companyenrich.com/openapi/v1.json · Questions: support@companyenrich.com
+
+## License
+
+[MIT](LICENSE)

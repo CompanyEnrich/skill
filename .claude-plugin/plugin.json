@@ -7,5 +7,12 @@
     "url": "https://companyenrich.com"
   },
   "homepage": "https://companyenrich.com",
-  "keywords": ["enrichment", "lead-generation", "firmographics", "sales", "prospecting"]
+  "keywords": [
+    "enrichment",
+    "lead-generation",
+    "firmographics",
+    "sales",
+    "prospecting"
+  ],
+  "license": "MIT"
 }
