@@ -1,13 +1,9 @@
 ---
 name: companyenrich
 description: >-
-  Query the CompanyEnrich API (api.companyenrich.com) to enrich company
-  profiles by domain, search companies by industry, size, location, revenue,
-  funding, or tech stack, find similar companies, search people by role and
-  seniority, look up persons by email, and find work email addresses. Use when
-  the user mentions CompanyEnrich, company enrichment, firmographic data,
-  building lead or prospect lists, finding companies matching criteria, or
-  finding contacts and their emails at companies.
+  Enrich companies by domain, search by industry, size, location, or tech
+  stack, find similar companies, people, and work emails via the
+  CompanyEnrich API. Use for enrichment, lead lists, or contacts.
 ---
 
 # CompanyEnrich API

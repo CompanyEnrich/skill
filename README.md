@@ -32,6 +32,23 @@ Copy `skills/companyenrich/` into your skills directory:
 - Per-user: `~/.claude/skills/companyenrich/`
 - Per-project: `<project>/.claude/skills/companyenrich/`
 
+### Option C — Claude desktop / web app (chat)
+
+Zip the `skills/companyenrich/` folder (or download a release archive), then in the Claude app go to **Customize → Skills → + → Upload a skill** and upload the zip.
+
+## Use with Codex and other agents
+
+The skill follows the open [Agent Skills](https://agentskills.io) standard (`SKILL.md`), so it also works in OpenAI Codex, Gemini CLI, and other compatible agents — no changes needed.
+
+**Codex** (CLI, IDE extension, or app): copy or symlink `skills/companyenrich/` to:
+
+- Per-user: `~/.agents/skills/companyenrich/`
+- Per-project: `<repo>/.agents/skills/companyenrich/`
+
+Invoke it with `$companyenrich`, or just describe what you want and Codex picks it up automatically. The included `agents/openai.yaml` provides Codex app metadata (icon, brand color, default prompt).
+
+> **Note:** Codex CLI sandboxes shell commands with network access disabled by default. Approve the API calls when prompted, or enable network access for the workspace — otherwise requests to `api.companyenrich.com` will fail.
+
 ## First use
 
 The first time you ask Claude to use CompanyEnrich, it will ask for your API key, validate it, and store it in `~/.companyenrich/api_key` (chmod 600) so you won't be asked again. Alternatively, set the `COMPANYENRICH_API_KEY` environment variable — it takes precedence over the stored file.
@@ -47,11 +64,13 @@ API calls consume credits from your CompanyEnrich balance (e.g. 1 credit per com
 ```
 skills/companyenrich/
 ├── SKILL.md                      # core workflow: auth, credit policy, endpoint routing
-└── references/
-    ├── enrichment.md             # enrich by domain/properties, batch & bulk jobs, workforce
-    ├── company-search.md         # all search filters & enums, scroll, similar, async exports
-    ├── people.md                 # people search, person lookup, email finder
-    └── lists-lookups-jobs.md     # saved lists, geo/industry/keyword ID resolution, job tracking
+├── references/
+│   ├── enrichment.md             # enrich by domain/properties, batch & bulk jobs, workforce
+│   ├── company-search.md         # all search filters & enums, scroll, similar, async exports
+│   ├── people.md                 # people search, person lookup, email finder
+│   └── lists-lookups-jobs.md     # saved lists, geo/industry/keyword ID resolution, job tracking
+├── agents/openai.yaml            # Codex app metadata (icon, brand color, default prompt)
+└── assets/                       # logo files used by the Codex app
 ```
 
 ## Support
