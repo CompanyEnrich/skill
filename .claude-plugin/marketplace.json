@@ -1,0 +1,14 @@
+{
+  "name": "companyenrich",
+  "owner": {
+    "name": "CompanyEnrich",
+    "url": "https://companyenrich.com"
+  },
+  "plugins": [
+    {
+      "name": "companyenrich",
+      "source": "./",
+      "description": "Enrich companies, search firmographic data, and find contacts via the CompanyEnrich API using your own API key."
+    }
+  ]
+}

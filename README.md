@@ -1,0 +1,59 @@
+# CompanyEnrich skill for Claude
+
+A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) that teaches Claude how to use the [CompanyEnrich API](https://companyenrich.com) — company enrichment, firmographic search, similar-company discovery, people search, and work-email finding — with your own API key.
+
+Once installed, just ask Claude things like:
+
+- *"Enrich stripe.com and summarize the company"*
+- *"Find B2B SaaS companies in Germany with 51–200 employees using HubSpot"*
+- *"Find 10 companies similar to notion.so"*
+- *"Find heads of marketing at these 20 domains and get their work emails"*
+
+Claude checks your credit balance, uses the free count/preview endpoints before spending credits, and asks for confirmation before any large spend.
+
+## Prerequisites
+
+- A CompanyEnrich account and API key — generate one in your [dashboard](https://companyenrich.com/dashboard).
+- [Claude Code](https://claude.com/claude-code) (CLI or desktop app), or another Claude surface that supports skills.
+
+## Install
+
+### Option A — Claude Code plugin (recommended)
+
+```
+/plugin marketplace add companyenrich/skill
+/plugin install companyenrich@companyenrich
+```
+
+### Option B — copy the skill folder
+
+Copy `skills/companyenrich/` into your skills directory:
+
+- Per-user: `~/.claude/skills/companyenrich/`
+- Per-project: `<project>/.claude/skills/companyenrich/`
+
+## First use
+
+The first time you ask Claude to use CompanyEnrich, it will ask for your API key, validate it, and store it in `~/.companyenrich/api_key` (chmod 600) so you won't be asked again. Alternatively, set the `COMPANYENRICH_API_KEY` environment variable — it takes precedence over the stored file.
+
+To rotate or remove a stored key: `rm ~/.companyenrich/api_key`.
+
+## Credits
+
+API calls consume credits from your CompanyEnrich balance (e.g. 1 credit per company enriched or returned by search, 2 per person, 10 per found email). The skill instructs Claude to estimate costs with free endpoints first and confirm with you before large spends — but the credits used are real, so review what Claude proposes before approving bulk jobs or exports.
+
+## What's inside
+
+```
+skills/companyenrich/
+├── SKILL.md                      # core workflow: auth, credit policy, endpoint routing
+└── references/
+    ├── enrichment.md             # enrich by domain/properties, batch & bulk jobs, workforce
+    ├── company-search.md         # all search filters & enums, scroll, similar, async exports
+    ├── people.md                 # people search, person lookup, email finder
+    └── lists-lookups-jobs.md     # saved lists, geo/industry/keyword ID resolution, job tracking
+```
+
+## Support
+
+API reference: https://api.companyenrich.com/openapi/v1.json · Questions: support@companyenrich.com
