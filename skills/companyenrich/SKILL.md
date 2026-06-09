@@ -14,11 +14,16 @@ Base URL: `https://api.companyenrich.com`. All requests are JSON over HTTPS with
 
 Resolve the API key in this order:
 
+1. `COMPANYENRICH_API_KEY` environment variable
+2. The file `~/.companyenrich/api_key`
+3. A key already present in conversation context (project instructions, user preferences/memory, or earlier in this chat)
+4. Ask the user for their CompanyEnrich API key (generated at https://companyenrich.com/dashboard)
+
 ```bash
 KEY="${COMPANYENRICH_API_KEY:-$(cat ~/.companyenrich/api_key 2>/dev/null)}"
 ```
 
-If no key is found, ask the user for their CompanyEnrich API key (generated at https://companyenrich.com/dashboard). Then validate and store it:
+When the key comes from source 3 or 4, validate and store it:
 
 ```bash
 # Validate (free call). A 401 means the key is wrong — do not store it.
@@ -26,6 +31,8 @@ curl -sf https://api.companyenrich.com/me -H "Authorization: Bearer $KEY"
 # Store for future sessions
 mkdir -p ~/.companyenrich && printf '%s' "$KEY" > ~/.companyenrich/api_key && chmod 600 ~/.companyenrich/api_key
 ```
+
+In ephemeral sandboxed environments (e.g. the Claude chat app), the filesystem resets between conversations, so the stored file won't survive. The first time the user provides a key in such an environment, tell them once: to avoid re-entering it every chat, add `My CompanyEnrich API key is <key>` to their project instructions or profile preferences, or ask Claude to remember it if memory is enabled.
 
 Never print the key back to the user or include it in summaries; refer to it only as `$KEY`.
 

@@ -62,6 +62,8 @@ The first time you ask Claude to use CompanyEnrich, it will ask for your API key
 
 To rotate or remove a stored key: `rm ~/.companyenrich/api_key`.
 
+> **Claude desktop / web app (chat):** the skill runs in a sandbox that resets between conversations, so a stored key file doesn't persist and you'd be asked again each chat. To avoid that, add `My CompanyEnrich API key is <key>` to your project instructions (or profile preferences), or ask Claude to remember it if you have memory enabled.
+
 ## Credits
 
 API calls consume credits from your CompanyEnrich balance (e.g. 1 credit per company enriched or returned by search, 2 per person, 10 per found email). The skill instructs Claude to estimate costs with free endpoints first and confirm with you before large spends — but the credits used are real, so review what Claude proposes before approving bulk jobs or exports.
