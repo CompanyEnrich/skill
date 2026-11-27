@@ -1,104 +1,72 @@
 ---
 name: companyenrich
 description: >-
-  Enrich companies by domain, search by industry, size, location, or tech
-  stack, find similar companies, people, and work emails via the
-  CompanyEnrich API. Use for enrichment, lead lists, or contacts.
+  Use the CompanyEnrich V2 API to enrich company and person profiles, search
+  for prospects by filters or natural language, find lookalike companies and
+  work emails, inspect workforce history, and export lead lists.
 ---
 
-# CompanyEnrich API
+# CompanyEnrich API V2
 
-Base URL: `https://api.companyenrich.com`. All requests are JSON over HTTPS with a Bearer token.
+Send requests to `https://api.companyenrich.com/v2` with the user's Bearer API key. The examples use `$KEY`. For a field, enum, or request limit beyond the examples, consult the endpoint in the [published V2 OpenAPI specification](https://api.companyenrich.com/openapi/v2.json).
 
-## Authentication
+## Authentication and balance
 
-Resolve the API key in this order:
-
-1. `COMPANYENRICH_API_KEY` environment variable
-2. The file `~/.companyenrich/api_key`
-3. A key already present in conversation context (project instructions, user preferences/memory, or earlier in this chat)
-4. Ask the user for their CompanyEnrich API key (generated at https://companyenrich.com/dashboard)
+Use `COMPANYENRICH_API_KEY` first, then `~/.companyenrich/api_key`. If both are empty, use a key the user has already provided for CompanyEnrich or ask them to configure one from their [dashboard](https://companyenrich.com/dashboard). Keep the key out of command output, files shared with others, and summaries.
 
 ```bash
 KEY="${COMPANYENRICH_API_KEY:-$(cat ~/.companyenrich/api_key 2>/dev/null)}"
 ```
 
-When the key comes from source 3 or 4, validate and store it:
+On first use in a session, validate the key with the free account endpoint and report the remaining credits. Retain the plan capabilities for subsequent requests.
 
 ```bash
-# Validate (free call). A 401 means the key is wrong — do not store it.
-curl -sf https://api.companyenrich.com/me -H "Authorization: Bearer $KEY"
-# Store for future sessions
-mkdir -p ~/.companyenrich && printf '%s' "$KEY" > ~/.companyenrich/api_key && chmod 600 ~/.companyenrich/api_key
+curl -fsS 'https://api.companyenrich.com/v2/me' -H "Authorization: Bearer $KEY" |
+  jq -e '{remaining: (.credits.total - .credits.used), capabilities}'
 ```
 
-In ephemeral sandboxed environments (e.g. the Claude chat app), the filesystem resets between conversations, so the stored file won't survive. The first time the user provides a key in such an environment, tell them once: to avoid re-entering it every chat, add `My CompanyEnrich API key is <key>` to their project instructions or profile preferences, or ask Claude to remember it if memory is enabled.
+If the user supplies a key for reuse on their machine, validate it first, then save it to `~/.companyenrich/api_key` with owner-only permissions (mode `0600`). In an ephemeral sandbox, use the host's secret configuration if available.
 
-Never print the key back to the user or include it in summaries; refer to it only as `$KEY`.
+## Choose a workflow
 
-Every API call uses:
-
-```bash
-curl -s "https://api.companyenrich.com/..." \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json"
-```
-
-## Credits and spend policy
-
-Most calls consume credits from the user's balance. `GET /me` (free) returns `credits.used` / `credits.total` and plan `capabilities`. Check it on first use in a session and tell the user their remaining balance (`total - used`).
-
-**Spend rules:**
-
-- Small calls (single enrichments, lookups, searches expected to cost ≤ 25 credits): just execute.
-- Before anything larger — bulk jobs, async exports, scroll loops, similar-company searches with big page sizes, or any search where results × cost-per-result could exceed 25 credits — first run the **free** `POST /companies/search/count` (or a preview, see below) to estimate the exact cost, state it, and get the user's confirmation.
-- Searches charge per result returned: keep `pageSize` no larger than what the user actually needs. Never default to 100.
-- `expand=workforce` adds **5 credits per company** — only use it when the user explicitly wants workforce/headcount data.
-- Preview endpoints are free but require a Scale plan (`capabilities.previews` from `/me`). If previews are unavailable, fall back to the free count endpoint.
-
-**Cost table:**
-
-| Action | Cost |
-|---|---|
-| `GET /me`, counts, previews, autocompletes, geo/industry lookups, lists CRUD | free |
-| Company enrich (single, batch, bulk) | 1 credit / company |
-| Company search / scroll / async export | 1 credit / company returned |
-| Similar companies | 5 credits / company returned |
-| People search / scroll / async export | 2 credits / person returned |
-| Person lookup by email (`POST /people/lookup`) | 5 credits / successful match |
-| Email finder (`GET /people/email`, beta) | 10 credits / found email |
-| Workforce insights (`GET /companies/workforce` or `expand=workforce`) | 5 credits / company |
-
-## Choosing the right workflow
-
-| User wants | Do this | Reference |
+| User has or needs | Operation | Guide |
 |---|---|---|
-| Data on a known company (domain/name/LinkedIn) | `GET /companies/enrich?domain=…` or POST variant | [enrichment.md](references/enrichment.md) |
-| Enrich a list of domains | batch (≤50) or bulk job (≤10k) | [enrichment.md](references/enrichment.md) |
-| Find companies matching criteria | count first → search/scroll | [company-search.md](references/company-search.md) |
-| Lookalikes of a company | `POST /companies/similar` (5 cr/result — keep pageSize small) | [company-search.md](references/company-search.md) |
-| Find people / decision-makers at companies | people search | [people.md](references/people.md) |
-| Identify a person from an email | `POST /people/lookup` | [people.md](references/people.md) |
-| Get someone's work email | `GET /people/email?id=…` | [people.md](references/people.md) |
-| Save/reuse company lists, resolve geo/industry IDs, track jobs | lists, geo, jobs | [lists-lookups-jobs.md](references/lists-lookups-jobs.md) |
+| A company domain, name, social profile, or CompanyEnrich ID | Enrich one company, retrieve its profile, or page through workforce history | [Company enrichment](references/enrichment.md) |
+| A set of domains | Synchronous enrichment for up to 50 domains, or an asynchronous download for up to 10,000 | [Enrichment](references/enrichment.md) · [Bulk downloads](references/lookups-and-batches.md) |
+| Company criteria, a description, or seed domains | Filtered, semantic, or lookalike company search with the same count, preview, and cursor workflow | [Company search](references/company-search.md) |
+| A role, employer, employment history, or person ID | Search people, optionally constrain their current employers, or retrieve one person | [People](references/people.md) |
+| An email address, or a person whose work email is needed | Enrich from a known email, or find a work email by person ID | [People](references/people.md) |
+| Filter values or geographic IDs | Resolve them with the free industry, geo, and autocomplete endpoints | [Lookups](references/lookups-and-batches.md) |
+| A downloadable list, or a batch already running | Export a company or people search, track progress, cancel remaining work, or download results | [Exports and batches](references/lookups-and-batches.md) |
 
-## Rules that prevent wasted credits and errors
+For a reusable list of prospects, save the returned records locally or request a search export. Saved lists and list-ID filters belong to V1. To find people at a known group of companies, pass the companies' domains in `filter.domain` or their UUIDs in `filter.companyId`.
 
-1. **Resolve filter IDs before searching.** `states` and `cities` filters take integer IDs, `regions` take region IDs — never guess them. Resolve via the free geo endpoints. `countries` are plain ISO-2 codes (`"us"`, `"de"`). Validate `keywords` / `technologies` terms with the free autocomplete endpoints when unsure. See [lists-lookups-jobs.md](references/lists-lookups-jobs.md).
-2. **Count before searching.** `POST /companies/search/count` is free and takes the exact same filter body. Quote the match count and intended spend before a large search.
-3. **Pagination:** page-based search allows `page × pageSize ≤ 10,000`. Beyond that use the scroll endpoint (cursor-based, unbounded). For ≥ thousands of results, use async export jobs instead of looping.
-4. **Enum values must match exactly** (e.g. employees `"51-200"`, revenue `"10m-50m"`, seniority `"c-suite"`). Full lists in the reference files.
-5. **Rate limits:** 500 requests/min per IP plus per-plan route limits. On `429`, wait and retry with backoff; prefer batch endpoints over loops of single calls.
+## Estimate and control spend
 
-## Error handling
+Use free counts and lookups to scope a search. Send the search criteria to `POST /v2/companies/search/count` or `POST /v2/people/search/count`, omitting `pageSize`, `cursor`, and `expand`. Use `count` for the number accessible on this plan. When the count is zero, report the empty result and skip the paid search. If previews are enabled, check relevance for free before retrieving full profiles.
 
-Errors use RFC 7807 problem-details JSON (`title`, `detail`, `status`).
+| Operation | Base credits |
+|---|---|
+| Account, reference lookups, counts, eligible previews | Free |
+| Company by domain or ID | 1 per returned company |
+| Company by identifying properties | 1 on a match or when the properties cannot resolve a domain |
+| Synchronous domain batch / asynchronous bulk enrichment | 1 per unique company returned in the synchronous batch / 1 per successful input request in bulk |
+| Company search or search export | 1 per standard result, 2 per semantic result, 5 per lookalike result |
+| Workforce history by domain or ID | 1 per successful 12-month page |
+| People search, people export, or person by ID | 2 per returned person |
+| Person enrichment by email | 5 per match |
+| Work email finder | 10 per found email the account has not accessed before |
 
-- `401` — invalid/expired key: re-ask the user for a key, update `~/.companyenrich/api_key`.
-- `402` — out of credits: report balance from `/me` and stop; the user must top up at the dashboard.
-- `404` — company/person not found (e.g. domain not in database): report it plainly; on enrich-by-domain, no credit is wasted retrying the same domain.
-- `422` — validation error: the `detail`/`errors` fields say which filter is malformed; fix and retry.
-- `429` — rate limited: back off, then retry.
+Each distinct company expansion (`financial`, `keywords`, `naicsCodes`, `technologies`, `workforce`) adds 1 credit per returned company. For people, `education` adds 1 per person and `company` adds 1 per unique company successfully expanded across the page's current and past experiences. Request expansions only for fields the user needs. Filtering on a field does not require expanding it.
 
-## Presenting results
+- For synchronous work that fits within 25 credits, proceed. If the **whole task** could exceed 25 credits, or it creates an asynchronous bulk enrichment or search export, state the estimated spend and obtain confirmation unless the user has already approved that scope and budget. Include follow-on work such as finding emails.
+- Cap paid pages to the requested quantity (1–100 per page). An empty paid search page still costs one result's base price. Stop when the requested quantity is reached or `nextCursor` is absent. For an export, set an explicit `limit`.
+- Use a range or upper bound when outcomes affect the bill. For example, five standard people results plus five email lookups cost 10 credits for the search and up to 50 more for newly found emails. When expanding employers, the number of distinct companies can exceed the number of people.
 
-Company and person payloads are large. Summarize the fields relevant to the user's ask (name, domain, industry, employees, revenue, location, key technologies — or person name, position, seniority, company). Offer to save full results to a JSON/CSV file when there are more than a handful of records; don't dump raw JSON into the conversation.
+## Errors and results
+
+Read the problem response (`status`, `title`, `detail`, and validation `errors` when present). Correct malformed filters or expired cursors before retrying. A new search after cursor expiry can bill again for records already retrieved. On `401`, check the credential. On `402`, stop paid work and check the free balance. If a preview returns `403`, use the free count. Interpret `404` according to the endpoint.
+
+On `429`, honor `Retry-After` when present and back off. The global limit is 500 requests/minute per IP, with additional per-user route limits. If a batch submission times out, check the user's recent batches before resubmitting paid work.
+
+Return the requested fields and quantity. For people searches, use the matching experience to explain why a person qualified. For exports, report the actual record count and any failed pages or inputs. Keep signed download URLs private and deliver large result sets in the requested file format.

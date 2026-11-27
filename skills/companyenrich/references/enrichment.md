@@ -1,78 +1,66 @@
-# Company enrichment
+# Company enrichment and workforce
 
-All endpoints accept the optional query parameter `expand=workforce` (repeatable). It adds workforce insights to each company and costs **+5 credits per company** — use only on explicit request.
+## Look up one company
 
-## Single enrich by domain — `GET /companies/enrich` (1 credit)
+| Input | Request | Cost and behavior |
+|---|---|---|
+| Known domain | `GET /v2/companies/enrich?domain=stripe.com` | 1 credit on success. By default the API waits for on-demand enrichment. With `waitForEnrichment=false`, it returns stored data immediately or a free `404` and schedules enrichment when eligible. |
+| CompanyEnrich UUID | `GET /v2/companies/{companyId}` | 1 credit for the stored company. A missing ID returns a free `404`. Use an ID from a previous search, autocomplete, or enrichment. |
+| Name or social profile | `POST /v2/companies/enrich` | 1 credit when a company is returned **or** the supplied properties cannot resolve a domain. All supplied properties must match. If multiple companies qualify, the API returns the highest-ranked one. Report its name and domain so the user can verify the match. |
+| Partial domain or URL | `GET /v2/companies/autocomplete?query=strip` | Free. `items` contains up to 10 candidates with IDs and domains. An exact match comes first, followed by domain prefixes and other matches. |
 
-The preferred lookup: each domain maps to a unique company, so it is fast and reliable.
+For property enrichment, supply one or more of `name`, `linkedinUrl`, `linkedinId`, `twitterUrl`, `facebookUrl`, `instagramUrl`, and `youtubeUrl`. For example, send this JSON to `POST /v2/companies/enrich`.
 
-```bash
-curl -s "https://api.companyenrich.com/companies/enrich?domain=stripe.com" \
-  -H "Authorization: Bearer $KEY"
+```json
+{
+  "name": "Stripe",
+  "linkedinUrl": "https://www.linkedin.com/company/stripe"
+}
 ```
 
-Returns a `CompanyInfo` object; `404` if the domain is unknown.
+## Choose data to return
 
-## Single enrich by properties — `POST /companies/enrich` (1 credit)
+Single enrichment and ID lookups return a company object directly. Baseline fields include `id`, `name`, `legalName`, `domain`, `website`, `industry`, `industries`, `categories`, `employees`, `revenue`, `foundedYear`, `description`, `location`, `socials`, `logoUrl`, and `updatedAt`. Available employee and revenue values are range buckets.
 
-Use when the user has a name or social URL but no domain. Provide at least one of: `name`, `linkedinUrl`, `linkedinId`, `twitterUrl`, `facebookUrl`, `instagramUrl`, `youTubeUrl`. Best match wins on ambiguity — tell the user which company was matched so they can catch mismatches.
+Request additional fields with `expand`. Each distinct expansion costs 1 extra credit per returned company.
 
-```bash
-curl -s "https://api.companyenrich.com/companies/enrich" \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"name": "Stripe"}'
-```
+| Expansion | What it adds |
+|---|---|
+| `financial` | Stock exchange/symbol and disclosed funding totals, dates, stage, and rounds |
+| `keywords` | Keywords associated with the company |
+| `naicsCodes` | Industry classification codes as strings |
+| `technologies` | Technologies used by the company |
+| `workforce` | Observed headcount by department and the latest 12 months of history |
 
-## Get by CompanyEnrich ID — `GET /companies?id={uuid}`
-
-For re-fetching a company already seen in search results. Supports `expand`.
-
-## Batch enrich — `POST /companies/enrich/batch` (1 credit/domain)
-
-Up to **50 domains** per request, synchronous. Preferred over looping single calls (friendlier to rate limits).
+On GET, repeat the `expand` query parameter for each field. This example costs 3 credits on success for the base company, technologies, and funding details.
 
 ```bash
-curl -s "https://api.companyenrich.com/companies/enrich/batch" \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"domains": ["stripe.com", "shopify.com", "adyen.com"]}'
+curl -sS --fail-with-body --get 'https://api.companyenrich.com/v2/companies/enrich' \
+  -H "Authorization: Bearer $KEY" \
+  --data-urlencode 'domain=stripe.com' \
+  --data-urlencode 'expand=technologies' \
+  --data-urlencode 'expand=financial'
 ```
 
-## Bulk enrich job — `POST /companies/enrich/bulk` (1 credit/successfully enriched domain)
+On POST, include `expand` as a JSON array in the request body.
 
-Up to **10,000 domains**, asynchronous. Charged on completion, only for successes. This is a large spend — confirm the count with the user first.
+## Enrich several domains
 
-```bash
-curl -s "https://api.companyenrich.com/companies/enrich/bulk" \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"domains": ["a.com", "b.com"], "webhook_url": null}'
+Send 1–50 domains to `POST /v2/companies/enrich/batch` for a synchronous response. This example requests stored records immediately.
+
+```json
+{
+  "domains": ["stripe.com", "shopify.com", "stripe.com"],
+  "waitForEnrichment": false
+}
 ```
 
-Returns a `job_id` immediately. Poll status:
+Match the response’s `items` to the inputs in order. Each item has the input `domain` and a `status` of `found`, `not-found`, `invalid-domain`, or `pending`. Only `found` includes a `company`. A `pending` result means the company was unavailable immediately and may be enriched in the background. Keep these statuses when returning rows to the user.
 
-```bash
-curl -s "https://api.companyenrich.com/companies/enrich/bulk/{jobId}" \
-  -H "Authorization: Bearer $KEY"
-```
+Within this synchronous request, duplicate inputs share a result and domains resolving to the same company are charged once. The sample costs at most 2 credits. For an asynchronous download of up to 10,000 domains, use `POST /v2/companies/enrich/bulk`. Bulk processes duplicate inputs as separate requests. See [bulk enrichment and downloads](lookups-and-batches.md).
 
-Status response: `status` (`pending` | `processing` | `completing` | `completed` | `failed`), `total_domains`, `success_count`, `failed_count`, `credits_charged`, and `results_url` (download link, available when completed). List past jobs at `GET /companies/enrich/bulk/jobs`.
+## Retrieve workforce history
 
-When polling, start with ~10 s intervals and back off; for big jobs offer to check back later instead of blocking.
+Use `GET /v2/companies/workforce` for workforce data alone. Supply exactly one of `id` (CompanyEnrich UUID) or `domain`. A successful page costs 1 credit. The first page includes `observedEmployeeCount` from the people dataset, `employeeCountRange` when available, `departmentHeadcount`, `unclassifiedHeadcount`, and the latest 12 months of history. The `history` array contains change points, newest first. Use `historyFrom` (inclusive) and `historyTo` (exclusive) for the covered window.
 
-## Workforce insights — `GET /companies/workforce` (5 credits)
-
-Exactly one of `id` or `domain`:
-
-```bash
-curl -s "https://api.companyenrich.com/companies/workforce?domain=stripe.com" \
-  -H "Authorization: Bearer $KEY"
-```
-
-Returns `observed_employee_count`, `employee_count_range`, `department_headcount` (by root department), `unclassified_headcount`, and `history` (monthly snapshots, only months where headcount changed).
-
-## Domain autocomplete — `GET /companies/autocomplete?query=strip` (free)
-
-Up to 10 matches for a partial domain — useful to disambiguate before spending an enrich credit.
-
-## CompanyInfo response fields
-
-`id`, `name`, `domain`, `website`, `type`, `industry`, `industries`, `categories`, `employees` (range bucket), `revenue` (range bucket), `description`, `keywords`, `technologies`, `subsidiaries`, `founded_year`, `naics_codes`, `location` (`country`/`state`/`city`/`address`/`postal_code`/`phone`), `financial` (funding info), `socials`, `page_rank`, `workforce` (only with expand), `logo_url`, `seo_description`, `updated_at`.
+For the preceding 12 months, use that response’s `nextCursor` or a company expansion’s `workforce.nextCursor` as the `cursor` query parameter for the same company. Pass it URL-encoded as an opaque string, e.g. `--data-urlencode "cursor=$CURSOR"` with `curl --get`. Each earlier successful page costs another credit. Stop when the requested period is covered or `nextCursor` is absent. Workforce cursors expire 30 minutes after the first page. Invalid cursors and missing companies or history pages consume zero credits.

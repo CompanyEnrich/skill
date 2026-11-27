@@ -1,7 +1,7 @@
 {
   "name": "companyenrich",
-  "version": "1.0.0",
-  "description": "Enrich companies, search firmographic data, and find contacts via the CompanyEnrich API using your own API key.",
+  "version": "2.0.0",
+  "description": "Enrich companies and people, search for prospects, find work emails, and export results using the CompanyEnrich V2 API.",
   "author": {
     "name": "CompanyEnrich",
     "url": "https://companyenrich.com"

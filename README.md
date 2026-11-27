@@ -1,6 +1,6 @@
 # CompanyEnrich skill for Claude
 
-A [Claude skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) that teaches Claude how to use the [CompanyEnrich API](https://companyenrich.com) — company enrichment, firmographic search, similar-company discovery, people search, and work-email finding — with your own API key.
+A Claude skill for researching companies and people through the V2 API with your CompanyEnrich key. It supports company and person enrichment, filtered and semantic search, lookalikes, workforce history, work-email discovery, and downloadable search results. [V2 API specification](https://api.companyenrich.com/openapi/v2.json)
 
 Once installed, just ask Claude things like:
 
@@ -8,8 +8,9 @@ Once installed, just ask Claude things like:
 - *"Find B2B SaaS companies in Germany with 51–200 employees using HubSpot"*
 - *"Find 10 companies similar to notion.so"*
 - *"Find heads of marketing at these 20 domains and get their work emails"*
+- *"Preview companies building payment infrastructure for marketplaces, then estimate the cost of exporting 100 matches to CSV"*
 
-Claude checks your credit balance, uses the free count/preview endpoints before spending credits, and asks for confirmation before any large spend.
+The skill checks your credit balance, uses free counts and eligible previews to scope searches, and estimates the cost before larger requests.
 
 ## Prerequisites
 
@@ -58,15 +59,17 @@ Invoke it with `$companyenrich`, or just describe what you want and Codex picks 
 
 ## First use
 
-The first time you ask Claude to use CompanyEnrich, it will ask for your API key, validate it, and store it in `~/.companyenrich/api_key` (chmod 600) so you won't be asked again. Alternatively, set the `COMPANYENRICH_API_KEY` environment variable — it takes precedence over the stored file.
+Set `COMPANYENRICH_API_KEY` in the environment where your agent runs, or supply a key on first use. The skill validates it with the free `GET /v2/me` endpoint. For reuse on your machine, it can read a validated key from `~/.companyenrich/api_key` (mode `0600`). The environment variable takes precedence.
 
 To rotate or remove a stored key: `rm ~/.companyenrich/api_key`.
 
-> **Claude desktop / web app (chat):** the skill runs in a sandbox that resets between conversations, so a stored key file doesn't persist and you'd be asked again each chat. To avoid that, add `My CompanyEnrich API key is <key>` to your project instructions (or profile preferences), or ask Claude to remember it if you have memory enabled.
+In a sandbox that resets between conversations, configure the key through the host's secret settings when available.
 
 ## Credits
 
-API calls consume credits from your CompanyEnrich balance (e.g. 1 credit per company enriched or returned by search, 2 per person, 10 per found email). The skill instructs Claude to estimate costs with free endpoints first and confirm with you before large spends — but the credits used are real, so review what Claude proposes before approving bulk jobs or exports.
+Company search costs 1 credit per standard result, 2 per semantic result, or 5 per lookalike result. People search costs 2 per result, and a newly accessed work email costs 10. Optional expansions add charges, and an empty paid search page costs one result's base price. For example, five lookalikes cost 25 credits, or 30 if you also request technologies for each company.
+
+The skill asks for approval before work that could exceed 25 credits and before creating a bulk job or search export, unless you already approved its scope and budget. Counts are free, and previews are free on eligible plans.
 
 ## What's inside
 
@@ -74,17 +77,17 @@ API calls consume credits from your CompanyEnrich balance (e.g. 1 credit per com
 skills/companyenrich/
 ├── SKILL.md                      # core workflow: auth, credit policy, endpoint routing
 ├── references/
-│   ├── enrichment.md             # enrich by domain/properties, batch & bulk jobs, workforce
-│   ├── company-search.md         # all search filters & enums, scroll, similar, async exports
-│   ├── people.md                 # people search, person lookup, email finder
-│   └── lists-lookups-jobs.md     # saved lists, geo/industry/keyword ID resolution, job tracking
+│   ├── enrichment.md             # domain, property and ID lookups, domain batches, workforce
+│   ├── company-search.md         # filters, semantic and lookalike queries, cursor pagination
+│   ├── people.md                 # current and past employment, email enrichment and discovery
+│   └── lookups-and-batches.md    # filter lookups, bulk enrichment, search exports and downloads
 ├── agents/openai.yaml            # Codex app metadata (icon, brand color, default prompt)
 └── assets/                       # logo files used by the Codex app
 ```
 
 ## Support
 
-API reference: https://api.companyenrich.com/openapi/v1.json · Questions: support@companyenrich.com
+For API and account questions, contact [CompanyEnrich support](mailto:support@companyenrich.com).
 
 ## License
 

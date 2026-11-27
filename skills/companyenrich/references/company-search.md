@@ -1,100 +1,85 @@
-# Company search & similar companies
+# Company search
 
-## Standard workflow
+Use `POST /v2/companies/search` for filtered, semantic, and lookalike searches. Put hard criteria under `filter`. Add at most one of `semantic` or `lookalike` at the top level. An empty query object matches all companies.
 
-1. Build the filter body (resolve geo/industry IDs first — see [lists-lookups-jobs.md](lists-lookups-jobs.md)).
-2. `POST /companies/search/count` (**free**) with the same body → quote match count and credit cost.
-3. If the user is on a Scale plan (`capabilities.previews` from `/me`), `POST /companies/search/preview` (**free**, top 25) to sanity-check relevance before spending.
-4. Run the paid search with a deliberate `pageSize` (results are 1 credit each).
+## Count, preview, and retrieve
 
-## Endpoints
-
-| Endpoint | Cost | Notes |
-|---|---|---|
-| `POST /companies/search` | 1 cr/result (min 1) | page-based; `page × pageSize ≤ 10,000`; `pageSize` 1–100 |
-| `POST /companies/search/scroll` | 1 cr/result (min 1) | cursor-based, unbounded; pass returned `nextCursor` as `cursor` |
-| `POST /companies/search/count` | free | same filter body, returns total count |
-| `POST /companies/search/preview` | free | Scale plan only, top 25 |
-| `POST /companies/search/async` | 1 cr/result, reserved at creation | export job, up to 50,000 companies |
-| `POST /companies/similar` (+ `/preview`, `/count`, `/scroll`) | **5 cr/result** (min 5) | preview returns top 25 free (Scale) |
-
-## Filter body (shared by search, similar, count, preview, scroll, async, people companyFilter, list creation)
-
-All fields optional. Example:
+For US or UK SaaS companies with 51–500 employees using either Stripe or Adyen, send the following body to `POST /v2/companies/search/count`.
 
 ```json
 {
-  "page": 1,
-  "pageSize": 25,
-  "query": "fintech",
-  "semanticQuery": "payment infrastructure for online marketplaces",
-  "semanticWeight": 0.7,
-  "countries": ["us", "gb"],
-  "states": [1416],
-  "cities": [123],
-  "regions": ["europe"],
-  "employees": ["51-200", "201-500"],
-  "revenue": ["10m-50m", "50m-100m"],
-  "type": ["private"],
-  "category": ["b2b", "saas"],
-  "categoryOperator": "And",
-  "keywords": ["payments"],
-  "keywordsOperator": "Or",
-  "technologies": ["stripe", "react"],
-  "technologiesOperator": "And",
-  "naicsCode": [5415],
-  "foundedYear": {"min": 2015, "max": 2022},
-  "fundingAmount": {"min": 1000000, "max": 50000000},
-  "fundingYear": {"min": 2021},
-  "fundingRounds": ["series_a", "series_b"],
-  "workforceGrowth": {"period": "y1", "department": "engineering_technical", "minPercent": 15},
-  "workforceSize": [{"department": "sales", "min": 10}],
-  "require": ["linkedin", "revenue"],
-  "lists": ["<list-uuid>"],
-  "exclude": {"domains": ["competitor.com"], "countries": ["ru"]}
+  "filter": {
+    "country": ["US", "GB"],
+    "employees": ["51-200", "201-500"],
+    "categories": "saas",
+    "technologies": { "in": ["stripe", "adyen"] }
+  }
 }
 ```
 
-Field notes:
+- **Count** is free. `count` is how many matches the plan can access and `total` is the population before plan limits. For semantic and lookalike queries, these figures describe the vector search candidate pool.
+- **Preview** at `POST /v2/companies/search/preview` takes the same body and is free when `capabilities.previews` is enabled. It returns up to 25 summaries in `items`, with fields such as `id`, `name`, and `industry`. Here `total` is the accessible count.
+- **Retrieve** by sending the query to `POST /v2/companies/search` with a top-level `pageSize` of 1–100. For the example above, `"pageSize": 5` costs up to 5 credits. If the user also wants the matching companies’ tech stacks, add `"expand": ["technologies"]` for up to 10 credits in total. Applying a technology filter alone carries no expansion fee.
+- **Continue** by copying the response’s `nextCursor` into `cursor` on the same search body. Read the company records from `items`. Stop at the requested number of records or when `nextCursor` is absent. Cursors expire 24 hours after the first page.
 
-- `query` — keyword match on company name/domain (max 250 chars). `semanticQuery` — natural-language matching (max 500 chars); `semanticWeight` 0–1 (default 0.7, higher = more semantic). Use `semanticQuery` for fuzzy intent ("companies building dev tools for data teams"), plain filters for hard criteria.
-- `countries`: ISO-2 codes. `states`/`cities`: **integer IDs** from the geo endpoints. `regions`: region IDs from `GET /geo/regions`. Never guess IDs.
-- `naicsCode`: 2–6 digit codes; shorter codes include all 6-digit codes beneath them.
-- `*Operator` fields: `"And"` (default) or `"Or"` — apply to `category`, `keywords`, `technologies`.
-- `require`: features that must exist — one of `linkedin`, `twitter`, `facebook`, `instagram`, `angellist`, `crunchbase`, `youtube`, `country`, `city`, `state`, `revenue`, `foundedYear`, `anyFunding`.
-- `exclude`: mirrors the include filters (domains, geo, type, category, employees, revenue, naicsCode, keywords, …); a company matching any exclude filter is dropped.
+For a large downloadable result set, send the same query to `POST /v2/companies/search/export` with a top-level `limit` and any requested `expand` values. Omit `pageSize` and `cursor`. See [batch status and downloads](lookups-and-batches.md).
 
-### Enums (exact strings)
+## Choose a search mode
 
-- `employees`: `1-10`, `11-50`, `51-200`, `201-500`, `501-1K`, `1K-5K`, `5K-10K`, `over-10K`
-- `revenue`: `under-1m`, `1m-10m`, `10m-50m`, `50m-100m`, `100m-200m`, `200m-1b`, `over-1b`
-- `type`: `private`, `public`, `self-employed`, `self-owned`, `partnership`, `nonprofit`, `educational`, `government`
-- `category`: `b2b`, `b2c`, `b2g`, `e-commerce`, `media`, `service-provider`, `mobile`, `saas`
-- `fundingRounds`: `seed`, `debt_financing`, `angel`, `venture`, `series_a`, `series_b`, `series_c`, `series_d`, `series_e`, `series_f`, `series_g`, `series_h`, `other`
-- `workforceGrowth.period`: `m6`, `y1`, `y2`; `workforceGrowth.department` / `workforceSize.department`: `overall`, `c_suite`, `product_management`, `engineering_technical`, `design`, `education`, `finance`, `human_resources`, `information_technology`, `legal`, `marketing`, `medical_health`, `operations`, `sales`, `consulting`
+| Mode | Base credits per returned company | How to construct the query |
+|---|---:|---|
+| Standard | 1 | Use structured `filter` values. Use `filter.query` for company names, keywords, or domain prefixes. |
+| Semantic | 2 | Supply a natural-language `semantic.query` of up to 500 characters. Optional `weight` ranges from 0 to 1. Higher values emphasize semantic similarity. |
+| Lookalike | 5 | Supply 1–10 seed domains in `lookalike.domains`. Optional `weight` ranges from −1 to 1. Higher values emphasize similarity. `minScore` ranges from 0 to 1 and applies before ranking penalties. |
 
-## Pagination responses
+Each distinct company expansion adds 1 credit per returned record. An empty search page costs one result’s base price.
 
-Page-based: `{ "items": [...], "page", "totalPages", "totalItems" }`.
+To find up to five companies working on payment infrastructure in the US, send this body to the search endpoint.
 
-Scroll: `{ "items": [...], "nextCursor", "previousCursor", "totalItems", "metadata": { "totalMatching" } }` — omit `cursor` on the first call, then pass `nextCursor`. Each scroll page bills per result; when looping, track cumulative spend against what the user approved.
-
-## Similar companies — `POST /companies/similar` (5 credits/result)
-
-```bash
-curl -s "https://api.companyenrich.com/companies/similar" \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"domains": ["stripe.com"], "pageSize": 10, "countries": ["us"]}'
+```json
+{
+  "filter": { "country": "US" },
+  "semantic": { "query": "payment infrastructure for online marketplaces" },
+  "pageSize": 5
+}
 ```
 
-- `domains`: 1–10 seed domains (required).
-- `similarityWeight` −1…1 (default 0): higher favors more-similar, lower favors more-established companies. `minScore` 0–1 filters weak matches.
-- Accepts all the standard search filters above to constrain results.
-- Response includes `metadata.scores` mapping company id → similarity score (0–1); surface scores when presenting.
-- At 5 credits per result, default to `pageSize` ≤ 10 unless told otherwise. `POST /companies/similar/count` is free; `/preview` (Scale) returns top 25 free.
+With the default `semantic.autoFilter`, inferred location, employee size, founding year, and funding can narrow the match set. Inferred company names, categories, and revenue affect rank. Inspect `interpretation.filter` and `interpretation.boost` when explaining results. Explicit inclusions override inference for that field and exclusions still apply. Set `"autoFilter": false` inside `semantic` to disable inference. Use an explicit `filter.categories` when the user requires a category.
 
-## Async export — `POST /companies/search/async` (1 credit/result, reserved up-front)
+To find up to four UK companies similar to Stripe, use this body. The page costs up to 20 credits.
 
-For result sets in the thousands (up to 50,000). Body: `{ "count": <required>, "webhook_url": <optional>, "search": { ...filter body... } }` or `"similar": { ... }` instead of `search`. Always confirm with the user: credits are reserved when the job is created.
+```json
+{
+  "filter": { "country": "GB" },
+  "lookalike": { "domains": ["stripe.com"] },
+  "pageSize": 4
+}
+```
 
-Poll `GET /companies/search/async/{jobId}` → `status`, `requested_count`, `total_matching`, `exported_count`, `credits_charged`, `results_url` (download when completed). List jobs: `GET /companies/search/async/jobs`.
+Lookalike results include `scores` keyed by company ID. The API reranks the first 150 matches and retains the original order thereafter. Preserve `items` order and report scores as ranking values. For either example, remove `pageSize` before sending it to count or preview. Those endpoints accept only `filter`, `semantic`, and `lookalike`.
+
+## Construct filters
+
+| Filter fields | Accepted values and matching rules |
+|---|---|
+| `query`, `id`, `domain` | Text query (up to 250 characters each), CompanyEnrich UUID, or company domain. Each takes one value, an array matching any value, or an object with `in` and/or `notIn` arrays. |
+| `country`, `region`, `state`, `city` | ISO-2 country code, region ID, or integer state/city ID. Resolve region, state, and city IDs with the [geo lookups](lookups-and-batches.md). Same matching rules as `domain`. |
+| `type`, `employees`, `reportedEmployees`, `revenue`, `fundingRounds` | Exact enum strings. Arrays match any value. Objects support `in` and `notIn`. Use `reportedEmployees` for externally reported employee ranges. |
+| `keywords`, `technologies`, `categories` | An array requires every listed value. Use `{"in": [...]}` for any, `{"all": [...]}` for all, or `{"notIn": [...]}` to exclude. Look up the keyword or technology spelling when uncertain. |
+| `naicsCodes` | Use 2–6 digit strings without leading zeros. Resolve an industry name to its code prefixes using `GET /v2/industries`. An array matches any code. Objects support `in`, `notIn`, and `all`. |
+| `require` | Use a feature name, an array of required features, or `{"all": [...]}`. |
+| `foundedYear`, `fundingYear`, `fundingAmount` | Inclusive numeric ranges, e.g. `"foundedYear": {"min": 2015, "max": 2022}`. Either bound can be omitted. |
+| `workforceGrowth`, `workforceSize` | Growth uses a ratio, e.g. `"workforceGrowth": {"period": "y1", "department": "overall", "min": 0.15}` for at least 15% growth over one year. Size uses an array of headcount ranges, e.g. `"workforceSize": [{"department": "sales", "min": 10}]`. Both support inclusive `min` and `max`. |
+
+Use these exact enum strings when building filters.
+
+| Field | Values |
+|---|---|
+| `employees`, `reportedEmployees` | `1-10`, `11-50`, `51-200`, `201-500`, `501-1K`, `1K-5K`, `5K-10K`, `over-10K` |
+| `revenue` | `under-1m`, `1m-10m`, `10m-50m`, `50m-100m`, `100m-200m`, `200m-1b`, `over-1b` |
+| `type` | `private`, `public`, `self-employed`, `self-owned`, `partnership`, `nonprofit`, `educational`, `government` |
+| `categories` | `b2b`, `b2c`, `b2g`, `e-commerce`, `media`, `service-provider`, `mobile`, `saas`, `local-business` |
+| `fundingRounds` | `seed`, `debt_financing`, `angel`, `venture`, `series_a`, `series_b`, `series_c`, `series_d`, `series_e`, `series_f`, `series_g`, `series_h`, `other` |
+| `require` | `linkedin`, `twitter`, `facebook`, `instagram`, `angellist`, `crunchbase`, `youtube`, `country`, `city`, `state`, `revenue`, `foundedYear`, `anyFunding` |
+| `workforceGrowth.period` | `m6`, `y1`, `y2` |
+| Workforce `department` | `overall`, `c_suite`, `product_management`, `engineering_technical`, `design`, `education`, `finance`, `human_resources`, `information_technology`, `legal`, `marketing`, `medical_health`, `operations`, `sales`, `consulting` |

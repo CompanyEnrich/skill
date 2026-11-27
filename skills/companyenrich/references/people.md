@@ -1,70 +1,63 @@
-# People search, lookup & email finding
+# People search, enrichment and work email
 
-## People search — `POST /people/search` (2 credits/person, min 2)
+## Find people
 
-Page-based (`page × pageSize ≤ 10,000`, `pageSize` 1–100). Variants mirror company search: `/people/search/scroll` (cursor, 2 cr/person), `/people/search/preview` (**free**, top 10, Scale plan), `/people/search/async` (export up to 1,000,000, body requires `count`, optional `webhook_url`). There is no free count endpoint for people — use preview (if available) or a `pageSize: 1` probe to gauge a query before large pulls, and confirm spend with the user.
+Use the same query fields for count, preview, search and export. Put person criteria in `filter`, a natural-language request in `semantic.query`, and criteria for current employers in `company`.
+
+| Request | What it returns | Credits |
+|---|---|---|
+| `POST /v2/people/search/count` | `count` accessible on the plan, `total` before plan limits | Free |
+| `POST /v2/people/search/preview` | Up to 10 summaries in `items`, with masked names and sub-departments. `total` is the plan-accessible count. | Free on plans with previews |
+| `POST /v2/people/search` | A page of profiles in `items` and an optional `nextCursor` | 2 per person, plus expansions. An empty page costs 2. |
+| `POST /v2/people/search/export` | A batch that downloads matching people up to the requested `limit` | Same pricing per page as search |
+
+For example, find US-based marketing leaders employed by Stripe. Count first. To preview, send the same body to the preview endpoint.
 
 ```bash
-curl -s "https://api.companyenrich.com/people/search" \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{
-    "pageSize": 10,
-    "domains": ["stripe.com"],
-    "seniority": ["c-suite", "vp", "head"],
-    "department": ["marketing"],
-    "positionQuery": ["growth"],
-    "countries": ["us"]
-  }'
+curl -sS --fail-with-body https://api.companyenrich.com/v2/people/search/count \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"filter":{"domain":"stripe.com","seniority":["vp","head"],"department":"marketing","country":"US"}}'
 ```
 
-### Filters
+For full profiles, send that query to `/v2/people/search` with a `pageSize` between 1 and 100. To continue, pass the returned `nextCursor` as `cursor` alongside the original query. Stop when the response has no next cursor or you have enough people. Cursors expire 24 hours after the first page. Count and preview take only the query fields. An export takes the query, a required `limit` and optional `expand`. See [batch status and result downloads](lookups-and-batches.md).
 
-- `domains`: up to 100 company domains — the cheapest way to target known companies.
-- `companyFilter`: nest a full company search instead of domains: `{"companyFilter": {"search": { ...company filter body... }}}` or `{"companyFilter": {"similar": {"domains": ["seed.com"]}}}`. Filter syntax in [company-search.md](company-search.md). Note: the people themselves are what you pay for; the nested company filter costs nothing extra.
-- `positionQuery`: list of title queries (e.g. `["head of growth", "vp marketing"]`); `query`: free-text on name/company.
-- `seniority`: `owner`, `founder`, `c-suite`, `partner`, `vp`, `head`, `director`, `manager`, `senior`, `entry`, `intern`.
-- `department`: hierarchical slugs — root values like `c-suite`, `engineering-technical`, `product-management`, `design`, `finance`, `marketing`, `sales`, `human-resources`, `operations`, `legal`, `education`, plus sub-departments like `engineering-technical/data-science` or `c-suite/marketing-executive`. A root value includes all its sub-departments. Use `GET /positions/autocomplete?query=…` (free) to map a user's title phrasing.
-- `countries`: ISO-2 codes (person location).
-- Tenure windows (ISO date-times): `atCurrentCompanyAfter` / `atCurrentCompanyBefore` (company join date), `atCurrentPositionAfter` / `atCurrentPositionBefore` (position start). Good for "recently hired VPs" plays.
-- `exclude`: `{positionQuery, countries, domains, seniority, department}` — matching any excludes the person.
+## Build the query
 
-### PersonInfo response
+- **Current role and employer.** `filter.seniority` accepts `owner`, `founder`, `c-suite`, `partner`, `vp`, `head`, `director`, `manager`, `senior`, `entry` and `intern`. Use `department` for a department or sub-department (e.g. `engineering-technical/data-science`), and `position` for title phrases. A parent department includes its sub-departments. Use the free position autocomplete for title suggestions. Use `domain` (up to 2,500 per rule), `companyId` (UUID) or `companyLinkedinHandle` for known employers. Use `currentCompanyStartDate` or `currentPositionStartDate` for tenure, e.g. `{"after":"2026-01-01T00:00:00Z"}`. Date bounds `after` and `before` are inclusive.
+- **Person's name and location.** `filter.query` searches names. `filter.country` takes country codes, and `filter.state` and `filter.city` take numeric IDs for the person's reported location. Resolve those IDs with the [geo lookups](lookups-and-batches.md).
+- **Matching rules.** A scalar matches one value. An array matches any listed value. Use an object for inclusions and exclusions, e.g. `{"in":["marketing"],"notIn":["marketing/advertising"]}` for `filter.department`. Exclusions on current employers, titles, seniority or departments remove a person if any current experience matches.
+- **Past roles and education.** Group past employer, `seniority`, `department`, `position`, `startDate` and `endDate` criteria in `filter.pastExperience`. All inclusions must match one past role. An included past employer also excludes its current employees. Past employer exclusions apply to any past role. Past seniority, department and position accept inclusions only. Filter schools with `filter.education.institutionName` or `institutionLinkedinHandle`. Request the paid education expansion only if the output needs education history.
+- **Find current employers by criteria.** Use `company.filter`, `company.semantic` or `company.lookalike` with the [company search query syntax](company-search.md). For example, `{"filter":{"seniority":"founder"},"company":{"lookalike":{"domains":["stripe.com"]}}}` targets founders at similar companies. Company text, keyword, technology, funding, workforce, reported employee and required-feature filters, as well as semantic and lookalike company queries, restrict the employer set to the top 1,000 matches.
+- **Natural language.** For a request such as “VPs of sales at Series A SaaS startups in Germany,” send `{"semantic":{"query":"VPs of sales at Series A SaaS startups in Germany"}}` to count or preview. Check `interpretation` to see which criteria the API inferred for people and employers. Explicit person filter inclusions override inferred values of the same kind. Use a city ID for city-level precision because semantic person locations resolve at country level.
 
-`id` (int64 — needed for email finding), `name`, `first_name`, `last_name`, `location`, `socials`, `experiences` (work history incl. company links), `position`, `seniority`, `department`, `image_url`. **No email addresses** — emails come only from the email finder below.
+For example, this search finds current sales directors who previously worked at Stripe in a sales role.
 
-`GET /people?id={id}` re-fetches a person by ID (free-tier lookup of an already-returned person).
-
-## Person lookup by email — `POST /people/lookup` (5 credits per successful call)
-
-Identifies who an email address belongs to (reverse lookup). Resolves the company from the domain, then matches the local part.
-
-```bash
-curl -s "https://api.companyenrich.com/people/lookup" \
-  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-  -d '{"email": "jane.doe@stripe.com"}'
+```json
+{
+  "filter": {
+    "seniority": "director",
+    "department": "sales",
+    "pastExperience": {"domain": "stripe.com", "department": "sales"}
+  },
+  "pageSize": 5
+}
 ```
 
-Only successful matches are charged. Returns the best deterministic match.
+## Read and enrich a profile
 
-## Email finder (BETA) — `GET /people/email` (10 credits per newly found email)
+Profiles use camelCase fields such as `id` (int64), `firstName`, `lastName`, `imageUrl` and `updatedAt`. In `experiences[]`, use `isCurrent` to identify a current role and `isMatched` to identify the role that satisfied the query. Read the employer from `company`, falling back to `companyName` when there is no matched company record.
 
-Resolves a work email for a person **by CompanyEnrich person ID** (from people search results).
+- **Retrieve a known person.** `GET /v2/people/{personId}` costs 2 credits when a profile is returned. For expansions, pass query parameters such as `?expand=education&expand=company`.
+- **Identify someone from a known email.** `POST /v2/people/enrich` with `{"email":"jane.doe@stripe.com"}` costs 5 credits on a successful match. It returns the best matching profile and marks the experience associated with the email's company. Both lookup routes return a free `404` on a miss.
+- **Expand a profile.** In a POST body, use `"expand":["education","company"]` and request only the data needed. `education` adds 1 credit per returned person. `company` includes the standard company profile on current and past experiences and costs 1 credit per unique company successfully expanded in that response. The same company on a later page incurs another charge. Above 500 unique available companies in a response the API returns `400` without charging. Reduce the search page size or omit that expansion.
+
+## Find a work email from a person ID
+
+Call `GET /v2/people/{personId}/email` with the numeric ID from search or enrichment. In the example below, set `PERSON_ID` to that ID. When the user wants an email at a specific employer, pass that employer's domain from the matching experience. If you omit `domain`, the service tries current employers in seniority order.
 
 ```bash
-curl -s "https://api.companyenrich.com/people/email?id=12345&domain=stripe.com" \
+curl -sS --fail-with-body "https://api.companyenrich.com/v2/people/${PERSON_ID}/email?domain=stripe.com" \
   -H "Authorization: Bearer $KEY"
 ```
 
-- `domain` optional; if omitted, the person's current experience domains are tried in seniority order. If provided, it must match one of the person's experiences.
-- Response: `person` summary, `domain`, `status` (`pending` | `found` | `not-found` | `unavailable`), `email`, `certainty` (`unknown` | `medium` | `high` | `very-high`). On `pending`, retry the same call after a short wait — re-accessing an already-found email is not re-charged ("newly accessed" emails are what cost credits).
-- Always report the `certainty` alongside the email.
-
-### Bulk email finding — `POST /people/email/bulk` (10 credits per found email)
-
-Up to **1,000** items: `{"items": [{"person_id": 123, "domain": "stripe.com"}, …], "webhook_url": null}`. Worst-case cost is 10 × items — state this and confirm before submitting. Returns a job; poll `GET /people/email/bulk/{jobId}` for status and results.
-
-## Typical lead-gen flow
-
-1. Define target companies (search filters or explicit domains) — confirm company set is right (free count/preview).
-2. People search with `domains` or `companyFilter` + seniority/department/position filters, small `pageSize` first to verify relevance.
-3. Only after the user approves the contact list, run the email finder on selected person IDs (10 cr per found email — the expensive step).
+Read `status` before using the result. On `found`, report `email`, `domain` and the returned `certainty` (`unknown`, `medium`, `high` or `very-high`). On `pending`, wait and repeat the same lookup. Treat `not-found` and `unavailable` as terminal for that lookup. Only first access to a found address costs 10 credits. For multiple contacts, call the email route once per selected ID and budget up to 10 credits per new address.

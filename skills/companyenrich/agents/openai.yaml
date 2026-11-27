@@ -1,10 +1,10 @@
 interface:
   display_name: "CompanyEnrich"
-  short_description: "Enrich companies, search firmographic data, and find contacts using your CompanyEnrich API key."
+  short_description: "Search and enrich companies and people with CompanyEnrich V2."
   icon_small: "./assets/logo-192.png"
   icon_large: "./assets/logo.svg"
   brand_color: "#086CD9"
-  default_prompt: "Use CompanyEnrich to enrich a company domain or build a targeted lead list."
+  default_prompt: "Use $companyenrich to find five companies similar to notion.so."
 
 policy:
   allow_implicit_invocation: true
