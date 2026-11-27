@@ -1,8 +1,24 @@
-# CompanyEnrich skill for Claude
+# CompanyEnrich skill
 
-A Claude skill for researching companies and people through the V2 API with your CompanyEnrich key. It supports company and person enrichment, filtered and semantic search, lookalikes, workforce history, work-email discovery, and downloadable search results. [V2 API specification](https://api.companyenrich.com/openapi/v2.json)
+Research companies and people from Claude Code, Codex, and other agents using your CompanyEnrich API key. The skill supports enrichment, filtered and semantic search, lookalikes, workforce history, work-email discovery, and downloadable results. [V2 API specification](https://api.companyenrich.com/openapi/v2.json)
 
-Once installed, just ask Claude things like:
+## Quick install
+
+Run this from your project directory with Node.js installed.
+
+```sh
+npx skills add CompanyEnrich/skill
+```
+
+If you use GitHub CLI, run this from your Git repository for Claude Code. For Codex, replace `claude-code` with `codex`.
+
+```sh
+gh skill install CompanyEnrich/skill companyenrich --agent claude-code
+```
+
+Set `COMPANYENRICH_API_KEY` in your agent's environment. You can generate a key in the [CompanyEnrich dashboard](https://companyenrich.com/dashboard).
+
+## Example requests
 
 - *"Enrich stripe.com and summarize the company"*
 - *"Find B2B SaaS companies in Germany with 51–200 employees using HubSpot"*
@@ -12,14 +28,9 @@ Once installed, just ask Claude things like:
 
 The skill checks your credit balance, uses free counts and eligible previews to scope searches, and estimates the cost before larger requests.
 
-## Prerequisites
+## Other install options
 
-- A CompanyEnrich account and API key — generate one in your [dashboard](https://companyenrich.com/dashboard).
-- [Claude Code](https://claude.com/claude-code) (CLI or desktop app), or another Claude surface that supports skills.
-
-## Install
-
-### Option A — Claude Code plugin (recommended)
+### Option A — Claude Code plugin
 
 ```
 /plugin marketplace add companyenrich/skill
